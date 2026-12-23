@@ -27,7 +27,8 @@ Suggests:
     testthat,
     spelling,
     ggdendro, 
-    ggrepel, 
+    ggrepel,
+    tibble
 RoxygenNote: 7.3.3
 VignetteBuilder: knitr
 URL: https://fairmodels.drwhy.ai/

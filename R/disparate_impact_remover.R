@@ -74,7 +74,7 @@ disparate_impact_remover <- function(data,
   if (is.null(data)) stop("You must provide a dataframe")
   if (!all(features_to_transform %in% colnames(data))) stop("features to transform must be array with column names to repair")
 
-  if (!all(apply(data[features_to_transform], 2, function(x) is.numeric(x)))) stop("features to transform must be numeric columns in data")
+  if (!all(vapply(features_to_transform, function(x) is.numeric(data[[x]]), logical(1)))) stop("features to transform must be numeric columns in data")
   if (is.character(protected)) protected <- as.factor(protected)
   if (!is.factor(protected)) stop("protected must be factor with levels acting as different protected subgroups")
   if (!check_if_numeric_and_single(lambda)) stop("lambda must be single numeric value between 0 and 1")
@@ -83,10 +83,12 @@ disparate_impact_remover <- function(data,
   protected_levels <- levels(protected)
 
   for (feature in features_to_transform) {
+    # Extract column as a vector so tibbles do not return 1-column data frames
+    feature_values <- data[[feature]]
 
     # list of Fx^-1 as percentiles
     quantiles <- list()
-    num_buckets <- min(sapply(protected_levels, function(x) length(unique(data[protected == x, feature]))))
+    num_buckets <- min(sapply(protected_levels, function(x) length(unique(feature_values[protected == x]))))
 
     if (num_buckets > 101) num_buckets <- 101
 
@@ -94,7 +96,7 @@ disparate_impact_remover <- function(data,
     bucket_values <- cumsum(rep(100 / (num_buckets - 1), num_buckets - 1))
 
     for (subgroup in protected_levels) {
-      Y <- data[protected == subgroup, feature]
+      Y <- feature_values[protected == subgroup]
 
       # now let this be product of Fx^-1
 
@@ -110,8 +112,10 @@ disparate_impact_remover <- function(data,
       inversed_Fa[i] <- stats::median(sapply(quantiles, function(x) x[i]))
     }
 
+    feature_repaired <- as.numeric(feature_values)
+
     for (subgroup in protected_levels) {
-      Y <- data[protected == subgroup, feature]
+      Y <- feature_values[protected == subgroup]
 
       inversed_Fx <- stats::quantile(Y, probs = seq(0, 1, length.out = num_buckets))
 
@@ -123,8 +127,11 @@ disparate_impact_remover <- function(data,
       levels(Y_bucketized) <- inversed_Fa_fixed
       Y_repaired <- as.numeric(as.character(Y_bucketized))
 
-      data_repaired[protected == subgroup, feature] <- Y_repaired
+      feature_repaired[protected == subgroup] <- Y_repaired
     }
+
+    # Replace the full column so integer tibble columns widen cleanly to double
+    data_repaired[[feature]] <- feature_repaired
   }
   return(data_repaired)
 }
